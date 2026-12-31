@@ -1,0 +1,36 @@
+From 9f5b3ff55ffd46c005b29636d3c266e3e7fab549 Mon Sep 17 00:00:00 2001
+From: Shengjing Zhu <i@zhsj.me>
+Date: Thu, 31 Dec 2026 02:34:04 +0800
+Subject: [PATCH 1/5] feat: use pre-generated pnpm lock
+
+---
+ apps/desktop/scripts/prepare-dsh.ts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/desktop/scripts/prepare-dsh.ts b/apps/desktop/scripts/prepare-dsh.ts
+index ab38e47aa3..b8f95a084a 100644
+--- a/apps/desktop/scripts/prepare-dsh.ts
++++ b/apps/desktop/scripts/prepare-dsh.ts
+@@ -139,9 +139,9 @@ async function main(): Promise<void> {
+       copyFileSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGE_SET_FILE), join(BUILD_ROOT, DESKTOP_PACKAGE_SET_FILE))
+       cpSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGES_DIR), join(BUILD_ROOT, DESKTOP_PACKAGES_DIR), { recursive: true })
+       createRuntimeProjectMetadata(BUILD_ROOT, release)
++      copyFileSync(resolve(APP_ROOT, '../..', 'runtime-pnpm-lock.yaml'), join(BUILD_ROOT, 'pnpm-lock.yaml'))
+       return prepareRuntimePatches(BUILD_ROOT, resolve(APP_ROOT, '..', '..'))
+     })
+-    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:lockfile', () => runPnpm(['install', '--lockfile-only']))
+     verifyRuntimePatches(BUILD_ROOT, patches)
+     const lockfile = readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8')
+     console.log(`desktop runtime: lockfile sha256 ${createHash('sha256').update(lockfile).digest('hex')}`)
+@@ -149,7 +149,7 @@ async function main(): Promise<void> {
+       lockfile,
+       readDesktopCorePackageSet(BUILD_ROOT, release.version),
+     )
+-    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:install', () => runPnpm(['install', '--prod', '--frozen-lockfile', '--trust-lockfile']))
++    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:install', () => runPnpm(['install', '--prod', '--frozen-lockfile', '--trust-lockfile', '--offline']))
+     const packageSet = readDesktopCorePackageSet(BUILD_ROOT, release.version)
+     const targetName = resolveDesktopBuildTarget()
+     const target = desktopTargetPlatform(targetName)
+-- 
+2.53.0
+

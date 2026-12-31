@@ -1,0 +1,52 @@
+From 77506aff92d09776f0a56c04006ecc975d6ebc8f Mon Sep 17 00:00:00 2001
+From: Shengjing Zhu <i@zhsj.me>
+Date: Thu, 31 Dec 2026 02:47:28 +0800
+Subject: [PATCH 4/5] feat: use libvips from flatpak runtime
+
+---
+ apps/desktop/scripts/prepare-dsh.ts         | 8 --------
+ apps/desktop/scripts/runtime-file-policy.ts | 2 +-
+ 2 files changed, 1 insertion(+), 9 deletions(-)
+
+diff --git a/apps/desktop/scripts/prepare-dsh.ts b/apps/desktop/scripts/prepare-dsh.ts
+index b8f95a084a..aa23c7f01b 100644
+--- a/apps/desktop/scripts/prepare-dsh.ts
++++ b/apps/desktop/scripts/prepare-dsh.ts
+@@ -39,7 +39,6 @@ import { verifyAppCastHelper } from './verify-app-cast-helper.ts'
+ import { buildCuaAnimator } from './build-cua-animator.ts'
+ import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
+ import { readCuaApplication } from '../../../scripts/cua-helper/payload.ts'
+-import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
+ import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
+ 
+ const APP_ROOT = resolve(import.meta.dirname, '..')
+@@ -162,13 +161,6 @@ async function main(): Promise<void> {
+         recursive: true, dereference: true,
+         filter: source => desktopRuntimeFileExclusion(relative(modules, source), target, officeEngine) === undefined,
+       })
+-      if (targetName === 'linux-x64') {
+-        await downloadRuntimeNpmPackage({
+-          name: '@janhapke/sharp-electron', version: '0.35.4-electron.1',
+-          url: 'https://registry.npmjs.org/@janhapke/sharp-electron/-/sharp-electron-0.35.4-electron.1.tgz',
+-          integrity: 'sha512-a8G1T2Cs+SND8Be61gJspHNoUXXVQujbfnHr1+a6IxsPgDNSId58LjiL+HMPg0pCxyMY7aC8U/INRWRp7G7RXQ==',
+-        }, join(DSH_OUTPUT_ROOT, 'node_modules', 'sharp'), BUILD_PATHS.downloads)
+-      }
+     })
+     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
+       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
+diff --git a/apps/desktop/scripts/runtime-file-policy.ts b/apps/desktop/scripts/runtime-file-policy.ts
+index 6eaaebe5d4..24d0cfd55a 100644
+--- a/apps/desktop/scripts/runtime-file-policy.ts
++++ b/apps/desktop/scripts/runtime-file-policy.ts
+@@ -23,7 +23,7 @@ export function desktopRuntimeFileExclusion(
+   const packageParts = parts.slice(parts.lastIndexOf('node_modules') + 1)
+   const nameParts = packageParts[0]?.startsWith('@') ? 2 : 1
+   const name = packageParts.slice(0, nameParts).join('/')
+-  if (target.platform === 'linux' && target.arch === 'x64' && ['sharp', '@img/sharp-linux-x64', '@img/sharp-libvips-linux-x64'].includes(name)) {
++  if (target.platform === 'linux' && name.startsWith('@img/sharp-libvips-linux-')) {
+     return 'replaced by the Linux Electron sharp distribution'
+   }
+   const entry = packageParts.slice(nameParts).join('/')
+-- 
+2.53.0
+

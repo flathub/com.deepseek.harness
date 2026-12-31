@@ -1,38 +1,15 @@
---- a/apps/desktop/scripts/prepare-dsh.ts
-+++ b/apps/desktop/scripts/prepare-dsh.ts
-@@ -131,9 +131,9 @@ async function main(): Promise<void> {
-       copyFileSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGE_SET_FILE), join(BUILD_ROOT, DESKTOP_PACKAGE_SET_FILE))
-       cpSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGES_DIR), join(BUILD_ROOT, DESKTOP_PACKAGES_DIR), { recursive: true })
-       createRuntimeProjectMetadata(BUILD_ROOT, release)
-+      copyFileSync(resolve(APP_ROOT, '../..', 'runtime-pnpm-lock.yaml'), join(BUILD_ROOT, 'pnpm-lock.yaml'))
-       return prepareRuntimePatches(BUILD_ROOT, resolve(APP_ROOT, '..', '..'))
-     })
--    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:lockfile', () => runPnpm(['install', '--lockfile-only']))
-     verifyRuntimePatches(BUILD_ROOT, patches)
-     const lockfile = readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8')
-     console.log(`desktop runtime: lockfile sha256 ${createHash('sha256').update(lockfile).digest('hex')}`)
-@@ -141,7 +141,7 @@ async function main(): Promise<void> {
-       lockfile,
-       readDesktopCorePackageSet(BUILD_ROOT, release.version),
-     )
--    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:install', () => runPnpm(['install', '--prod', '--frozen-lockfile', '--trust-lockfile']))
-+    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:install', () => runPnpm(['install', '--prod', '--frozen-lockfile', '--trust-lockfile', '--offline']))
-     const packageSet = readDesktopCorePackageSet(BUILD_ROOT, release.version)
-     const targetName = resolveDesktopBuildTarget()
-     const target = desktopTargetPlatform(targetName)
+From 0015a0e076620a60c83b73eb264f272a3af60c95 Mon Sep 17 00:00:00 2001
+From: Shengjing Zhu <i@zhsj.me>
+Date: Thu, 31 Dec 2026 02:40:23 +0800
+Subject: [PATCH 3/5] feat: use python from flatpak runtime
 
---- a/apps/desktop/scripts/prepare-runtime.ts
-+++ b/apps/desktop/scripts/prepare-runtime.ts
-@@ -24,7 +24,7 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
-   const require = createRequire(import.meta.url)
-   const { version } = require('electron/package.json') as { version: string }
-   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
--    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
-+    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads, checksums: require('electron/checksums.json') }))
-   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
-   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
-   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
+---
+ .../tool-workspace-dependencies/src/index.ts  |  4 +--
+ scripts/primary-runtime/prepare.ts            | 34 ++++---------------
+ 2 files changed, 8 insertions(+), 30 deletions(-)
 
+diff --git a/packages/skill/tool-workspace-dependencies/src/index.ts b/packages/skill/tool-workspace-dependencies/src/index.ts
+index d98393b192..75a01a55f4 100644
 --- a/packages/skill/tool-workspace-dependencies/src/index.ts
 +++ b/packages/skill/tool-workspace-dependencies/src/index.ts
 @@ -213,10 +213,10 @@ export function workspaceDependencyPaths(root: string, manifest: PrimaryRuntimeM
@@ -48,7 +25,8 @@
      pythonDistributions: manifest.pythonPackages,
    }
  }
-
+diff --git a/scripts/primary-runtime/prepare.ts b/scripts/primary-runtime/prepare.ts
+index a8d3738f39..f2c60b4e99 100644
 --- a/scripts/primary-runtime/prepare.ts
 +++ b/scripts/primary-runtime/prepare.ts
 @@ -2,7 +2,7 @@
@@ -81,7 +59,7 @@
  /**
   * Identify the inputs that assemble one target's payload, excluding unrelated target locks.
   * @param target - Runtime target whose archives are installed.
-@@ -224,21 +217,18 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
+@@ -227,21 +220,18 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
        }
        prunePnpmForeignNativePackages(join(dependencies, 'pnpm'), platform, arch)
      }
@@ -98,17 +76,17 @@
 +      python: pythonVersion,
        ...(pnpmVersion === undefined ? {} : { node: lock.nodeVersion, pnpm: pnpmVersion }),
 -      pythonPackages: lock.pythonPackages,
-+      pythonPackages,
-     }
+-    }
 -    const entries = workspaceDependencyPaths(output, manifest)
 -    for (const wheel of [...lock.targets[target].wheels, ...lock.wheels]) {
 -      await unpackPrimaryRuntimeWheel(await downloadPrimaryRuntimeAsset(wheel.url, wheel.sha256, paths.downloads), entries.pythonPackages)
--    }
++      pythonPackages,
+     }
 -    prunePrimaryRuntimePythonTests(entries.pythonPackages)
      writeFileSync(join(output, 'runtime.json'), `${JSON.stringify(manifest, undefined, 2)}\n`)
      const destination = join(paths.runtime, 'primary-runtime')
      rmSync(destination, { recursive: true, force: true })
-@@ -260,20 +250,8 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
+@@ -263,20 +253,8 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
    if (manifest.platform !== process.platform || manifest.arch !== process.arch) return
    if (Object.keys(manifest.pythonPackages).length === 0) throw new Error('primary runtime: missing Python distribution versions; prepare the payload before running its smoke checks.')
    const entries = workspaceDependencyPaths(root, manifest)
@@ -129,3 +107,6 @@
    execFileSync(entries.python, ['-I', '-B', '-m', 'pip', 'check'], options)
    if (entries.node !== undefined) execFileSync(entries.node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options)
    if (entries.pnpm !== undefined && entries.node !== undefined) execFileSync(entries.node, [entries.pnpm, '--version'], options)
+-- 
+2.53.0
+
